@@ -12,6 +12,13 @@ namespace labsync_lan
         public const string Result = "result";
         public const string Ping = "ping";
         public const string Pong = "pong";
+        public const string ScreenStart = "screen_start";
+        public const string ScreenStop = "screen_stop";
+        public const string ScreenFrame = "screen_frame";
+        public const string FileBegin = "file_begin";
+        public const string FileChunk = "file_chunk";
+        public const string FileEnd = "file_end";
+        public const string FileCancel = "file_cancel";
     }
 
     public class LanMessage
@@ -30,6 +37,13 @@ namespace labsync_lan
         public string Status { get; set; }
         public string Result { get; set; }
         public string Message { get; set; }
+        public string TransferId { get; set; }
+        public string FileName { get; set; }
+        public long? FileSize { get; set; }
+        public string Sha256 { get; set; }
+        public int? ChunkIndex { get; set; }
+        public int? ChunkTotal { get; set; }
+        public long? FrameId { get; set; }
         public DateTime SentUtc { get; set; }
     }
 

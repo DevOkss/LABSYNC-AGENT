@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -50,6 +51,7 @@ namespace labsync_desktop
         private bool _exiting;
         private bool _suppressAutoStartCheck;
         private DateTime _nextUpdateCheckUtc = DateTime.UtcNow.AddHours(6);
+        private readonly List<string> _pendingFileNotices = new List<string>();
 
         public Form1(bool autoStart = false)
         {
@@ -75,6 +77,7 @@ namespace labsync_desktop
 
             LanService.Log += OnLanLog;
             LanService.StatusChanged += OnLanStatusChanged;
+            LanService.FileReceived += OnLanFileReceived;
 
             _uiTimer = new Timer { Interval = 1000 };
             _uiTimer.Tick += (s, e) =>
@@ -1012,6 +1015,45 @@ namespace labsync_desktop
             SafeInvoke(RefreshStatus);
         }
 
+        private void OnLanFileReceived(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return;
+            }
+
+            var fileName = Path.GetFileName(path);
+            SafeInvoke(() =>
+            {
+                if (LockStateStore.WasLocked() || _trayIcon == null || !_trayIcon.Visible)
+                {
+                    _pendingFileNotices.Add(fileName);
+                    if (_pendingFileNotices.Count > 5)
+                    {
+                        _pendingFileNotices.RemoveAt(0);
+                    }
+                    return;
+                }
+
+                ShowFileNotice(fileName);
+            });
+        }
+
+        private void ShowFileNotice(string fileName)
+        {
+            try
+            {
+                _trayIcon?.ShowBalloonTip(
+                    4000,
+                    "LABSYNC",
+                    "File received: " + fileName + "\r\nSaved to Downloads\\LabSync",
+                    ToolTipIcon.Info);
+            }
+            catch
+            {
+            }
+        }
+
         private bool RequireAdmin(string action)
         {
             var justSet = false;
@@ -1218,6 +1260,12 @@ namespace labsync_desktop
                 else
                 {
                     _trayIcon.Visible = true;
+                    if (_pendingFileNotices.Count > 0)
+                    {
+                        var latest = _pendingFileNotices[_pendingFileNotices.Count - 1];
+                        _pendingFileNotices.Clear();
+                        ShowFileNotice(latest);
+                    }
                 }
             }
         }
@@ -1239,6 +1287,7 @@ namespace labsync_desktop
 
                 LanService.Log -= OnLanLog;
                 LanService.StatusChanged -= OnLanStatusChanged;
+                LanService.FileReceived -= OnLanFileReceived;
                 LanService.Stop();
 
                 var tray = _trayIcon;

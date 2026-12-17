@@ -82,6 +82,8 @@
     <Compile Include="LanAuditLog.cs" />
     <Compile Include="LanClient.cs" />
     <Compile Include="LanCommandHandler.cs" />
+    <Compile Include="LanFileReceiver.cs" />
+    <Compile Include="LanScreenStreamer.cs" />
     <Compile Include="LanService.cs" />
     <Compile Include="LanSettings.cs" />
     <Compile Include="LanSettingsForm.cs">
@@ -141,6 +143,7 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="Resources\bg.png" />
+    <Content Include="Resources\credits.jpg" />
     <Content Include="Resources\icon.ico" />
     <Content Include="Resources\logo.png" />
   </ItemGroup>

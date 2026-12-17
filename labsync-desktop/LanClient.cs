@@ -16,6 +16,8 @@ namespace labsync_desktop
         private readonly SemaphoreSlim _writeGate = new SemaphoreSlim(1, 1);
         private readonly HashSet<string> _seenCommands = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly object _seenSync = new object();
+        private readonly LanFileReceiver _fileReceiver = new LanFileReceiver();
+        private readonly LanScreenStreamer _screenStreamer = new LanScreenStreamer();
 
         private CancellationTokenSource _cts;
         private TcpClient _tcp;
@@ -23,6 +25,7 @@ namespace labsync_desktop
 
         public event Action<string> Log;
         public event Action<string> StatusChanged;
+        public event Action<string> FileReceived;
 
         public string Status => _status;
         public bool IsConnected { get; private set; }
@@ -194,6 +197,8 @@ namespace labsync_desktop
                     {
                         connectionCts.Cancel();
                         try { await statusLoop; } catch { }
+                        _screenStreamer.Stop();
+                        _fileReceiver.AbortAll();
                     }
                 }
             }
@@ -264,6 +269,83 @@ namespace labsync_desktop
                 catch (Exception ex)
                 {
                     Log?.Invoke("Failed to send LAN command result: " + ex.Message);
+                }
+                return;
+            }
+
+            if (string.Equals(message.Type, LanMessageType.ScreenStart, StringComparison.OrdinalIgnoreCase))
+            {
+                var streamId = string.IsNullOrWhiteSpace(message.TransferId)
+                    ? Guid.NewGuid().ToString("N")
+                    : message.TransferId.Trim();
+                Log?.Invoke("Screen view requested by the Master PC.");
+                LanAuditLog.Write("LAN host", "screen_view", Environment.MachineName, "started");
+                _screenStreamer.Start(
+                    streamId,
+                    (outgoing, ct) => SendAsync(writer, outgoing, ct),
+                    token,
+                    text => Log?.Invoke(text));
+                return;
+            }
+
+            if (string.Equals(message.Type, LanMessageType.ScreenStop, StringComparison.OrdinalIgnoreCase))
+            {
+                _screenStreamer.Stop();
+                Log?.Invoke("Screen view stopped by the Master PC.");
+                LanAuditLog.Write("LAN host", "screen_view", Environment.MachineName, "stopped");
+                return;
+            }
+
+            if (string.Equals(message.Type, LanMessageType.FileBegin, StringComparison.OrdinalIgnoreCase))
+            {
+                _fileReceiver.Begin(message);
+                Log?.Invoke("Incoming file from Master PC: " + (message.FileName ?? string.Empty));
+                return;
+            }
+
+            if (string.Equals(message.Type, LanMessageType.FileChunk, StringComparison.OrdinalIgnoreCase))
+            {
+                _fileReceiver.Chunk(message);
+                return;
+            }
+
+            if (string.Equals(message.Type, LanMessageType.FileCancel, StringComparison.OrdinalIgnoreCase))
+            {
+                _fileReceiver.Cancel(message);
+                return;
+            }
+
+            if (string.Equals(message.Type, LanMessageType.FileEnd, StringComparison.OrdinalIgnoreCase))
+            {
+                var received = _fileReceiver.End(message);
+                if (received.Ok)
+                {
+                    Log?.Invoke("File received from Master PC: " + received.FilePath);
+                    LanAuditLog.Write("LAN host", "file_share", Environment.MachineName, "Saved: " + received.FilePath);
+                    try { FileReceived?.Invoke(received.FilePath); } catch { }
+                }
+                else
+                {
+                    Log?.Invoke("File share failed: " + received.Message);
+                    LanAuditLog.Write("LAN host", "file_share", Environment.MachineName, "Failed: " + received.Message);
+                }
+
+                var response = BuildIdentity();
+                response.Type = LanMessageType.Result;
+                response.CommandId = (message.TransferId ?? string.Empty).Trim();
+                response.CommandType = "file_share";
+                response.Status = received.Ok ? "completed" : "failed";
+                response.Result = received.Message;
+                try
+                {
+                    await SendAsync(writer, response, token);
+                }
+                catch (OperationCanceledException)
+                {
+                }
+                catch (Exception ex)
+                {
+                    Log?.Invoke("Failed to send file share result: " + ex.Message);
                 }
                 return;
             }
@@ -384,6 +466,8 @@ namespace labsync_desktop
         public void Dispose()
         {
             Stop();
+            try { _screenStreamer.Stop(); } catch { }
+            try { _fileReceiver.AbortAll(); } catch { }
         }
     }
 }

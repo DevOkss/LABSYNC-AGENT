@@ -42,6 +42,7 @@
   <ItemGroup>
     <Compile Include="LanCommands.cs" />
     <Compile Include="LanCrypto.cs" />
+    <Compile Include="LanMedia.cs" />
     <Compile Include="LanMessages.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>

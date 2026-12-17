@@ -49,6 +49,14 @@ private RoundedPanel _cardPanel;
         private LoadingOverlay _overlay;
         private Label _internetStatus;
         private Timer _internetTimer;
+        private MaterialButton _creditsButton;
+        private WinPanel _creditsOverlay;
+        private WinPanel _creditsHeader;
+        private Label _creditsTitle;
+        private PictureBox _creditsImage;
+        private Label _creditsFallback;
+        private WinButton _creditsCloseButton;
+        private bool _creditsOpen;
 
         private float _scale = 1f;
 
@@ -163,10 +171,23 @@ private RoundedPanel _cardPanel;
             _overlay.Size = ClientSize;
             _overlay.BringToFront();
 
+            BuildCreditsOverlay();
+
             Resize += (s, e) => ApplyLayout();
 
             KeyDown += (s, e) =>
             {
+                if (_creditsOpen)
+                {
+                    if (e.KeyCode == Keys.Escape || e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space)
+                    {
+                        CloseCredits();
+                    }
+                    e.Handled = true;
+                    e.SuppressKeyPress = true;
+                    return;
+                }
+
                 if (e.KeyCode == Keys.Enter)
                 {
                     e.Handled = true;
@@ -564,6 +585,22 @@ int headerWidth = (int)(34 * _scale) + headerText.PreferredWidth;
 _adminButton.Click += (s, e) => AdminUnlockRequested?.Invoke(null);
             adminPanel.Controls.Add(_adminButton);
 
+            _creditsButton = new MaterialButton
+            {
+                Text = "CREDITS",
+                Size = new Size((int)(150 * _scale), (int)(40 * _scale)),
+                AutoSize = false,
+                UseAccentColor = true,
+                Type = MaterialButton.MaterialButtonType.Contained,
+                DrawShadows = false,
+                Cursor = Cursors.Hand,
+                TabStop = true,
+                AccessibleName = "View study credits",
+                AccessibleDescription = "Shows the LABSYNC research team credits and acknowledgements.",
+            };
+            _creditsButton.Click += (s, e) => ShowCredits();
+            Controls.Add(_creditsButton);
+
             _internetStatus = new Label
             {
                 Text = "\u25CF Checking...",
@@ -581,6 +618,110 @@ _adminButton.Click += (s, e) => AdminUnlockRequested?.Invoke(null);
             _footerTitle = footerTitle;
             _footerTag = footerTag;
             _adminPanel = adminPanel;
+        }
+
+        private void BuildCreditsOverlay()
+        {
+            _creditsOverlay = new WinPanel
+            {
+                BackColor = Color.FromArgb(255, 10, 3, 6),
+                Visible = false,
+            };
+            Controls.Add(_creditsOverlay);
+
+            _creditsHeader = new WinPanel
+            {
+                BackColor = Color.FromArgb(255, 30, 6, 12),
+            };
+            _creditsHeader.Paint += (s, e) =>
+            {
+                using (var pen = new Pen(Color.FromArgb(255, 205, 170, 100)))
+                {
+                    e.Graphics.DrawLine(pen, 0, _creditsHeader.Height - 1,
+                        _creditsHeader.Width, _creditsHeader.Height - 1);
+                }
+            };
+            _creditsOverlay.Controls.Add(_creditsHeader);
+
+            _creditsTitle = new Label
+            {
+                Text = "LABSYNC  \u00B7  CREDITS & ACKNOWLEDGEMENT",
+                Font = new Font("Segoe UI", 11f * _scale, FontStyle.Bold),
+                ForeColor = Color.FromArgb(255, 235, 205, 140),
+                BackColor = Color.Transparent,
+                AutoSize = true,
+                UseMnemonic = false,
+            };
+            _creditsHeader.Controls.Add(_creditsTitle);
+
+            _creditsCloseButton = new WinButton
+            {
+                Text = "CLOSE  \u2715",
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(255, 90, 16, 26),
+                ForeColor = ColWhite,
+                Font = new Font("Segoe UI", 9.5f * _scale, FontStyle.Bold),
+                Size = new Size((int)(118 * _scale), (int)(34 * _scale)),
+                Cursor = Cursors.Hand,
+                TabStop = true,
+                AccessibleName = "Close credits",
+            };
+            _creditsCloseButton.FlatAppearance.BorderColor = Color.FromArgb(255, 205, 170, 100);
+            _creditsCloseButton.FlatAppearance.BorderSize = 1;
+            _creditsCloseButton.Click += (s, e) => CloseCredits();
+            _creditsHeader.Controls.Add(_creditsCloseButton);
+
+            _creditsImage = new PictureBox
+            {
+                Image = Properties.Resources.credits,
+                SizeMode = PictureBoxSizeMode.Zoom,
+                BackColor = Color.FromArgb(255, 10, 3, 6),
+            };
+            _creditsOverlay.Controls.Add(_creditsImage);
+
+            _creditsFallback = new Label
+            {
+                Text = "Credits image is unavailable.",
+                Font = new Font("Segoe UI", 12f * _scale),
+                ForeColor = ColMuted,
+                BackColor = Color.Transparent,
+                TextAlign = ContentAlignment.MiddleCenter,
+                Visible = _creditsImage.Image == null,
+            };
+            _creditsOverlay.Controls.Add(_creditsFallback);
+
+            _creditsOverlay.Click += (s, e) => CloseCredits();
+        }
+
+        private void ShowCredits()
+        {
+            if (_creditsOpen || _creditsOverlay == null || _creditsOverlay.IsDisposed)
+            {
+                return;
+            }
+
+            _creditsOpen = true;
+            _creditsOverlay.Visible = true;
+            _creditsOverlay.BringToFront();
+            _creditsCloseButton?.Focus();
+        }
+
+        private void CloseCredits()
+        {
+            if (!_creditsOpen)
+            {
+                return;
+            }
+
+            _creditsOpen = false;
+            if (_creditsOverlay != null && !_creditsOverlay.IsDisposed)
+            {
+                _creditsOverlay.Visible = false;
+            }
+            if (_codeBox != null && !_codeBox.IsDisposed)
+            {
+                _codeBox.Focus();
+            }
         }
 
         /// <summary>
@@ -674,12 +815,42 @@ _adminButton.Click += (s, e) => AdminUnlockRequested?.Invoke(null);
 // Admin pill (bottom-right)
             _adminPanel.Location = new Point(w - _adminPanel.Width - (int)(30 * _scale), h - _adminPanel.Height - (int)(30 * _scale));
 
+            if (_creditsButton != null)
+            {
+                _creditsButton.Location = new Point(
+                    (w - _creditsButton.Width) / 2,
+                    _adminPanel.Top + (_adminPanel.Height - _creditsButton.Height) / 2);
+            }
+
             // Internet status pill (just left of the admin sign-in)
             if (_internetStatus != null)
             {
                 _internetStatus.Location = new Point(
                     _adminPanel.Left - _internetStatus.Width - (int)(16 * _scale),
                     _adminPanel.Top + (_adminPanel.Height - _internetStatus.Height) / 2);
+            }
+
+            if (_creditsOverlay != null)
+            {
+                _creditsOverlay.Bounds = new Rectangle(0, 0, w, h);
+                var headerHeight = Math.Max(38, (int)(58 * _scale));
+                _creditsHeader.Bounds = new Rectangle(0, 0, w, headerHeight);
+                _creditsTitle.Location = new Point(
+                    (int)(24 * _scale),
+                    (headerHeight - _creditsTitle.PreferredHeight) / 2);
+                _creditsCloseButton.Location = new Point(
+                    w - _creditsCloseButton.Width - (int)(20 * _scale),
+                    (headerHeight - _creditsCloseButton.Height) / 2);
+
+                var marginX = Math.Max(8, (int)(24 * _scale));
+                var marginBottom = Math.Max(8, (int)(20 * _scale));
+                var imageTop = headerHeight + Math.Max(8, (int)(16 * _scale));
+                _creditsImage.Bounds = new Rectangle(
+                    marginX,
+                    imageTop,
+                    Math.Max(40, w - marginX * 2),
+                    Math.Max(40, h - imageTop - marginBottom));
+                _creditsFallback.Bounds = _creditsImage.Bounds;
             }
         }
 
@@ -692,6 +863,7 @@ _adminButton.Click += (s, e) => AdminUnlockRequested?.Invoke(null);
         /// </summary>
         private void ResetState()
         {
+            CloseCredits();
             _codeBox.Enabled = true;
             _submitButton.Enabled = true;
             _codeBox.Text = HintText;

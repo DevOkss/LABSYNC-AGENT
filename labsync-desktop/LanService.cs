@@ -11,6 +11,7 @@ namespace labsync_desktop
 
         public static event Action<string> Log;
         public static event Action StatusChanged;
+        public static event Action<string> FileReceived;
 
         public static LanSettings Settings
         {
@@ -65,6 +66,7 @@ namespace labsync_desktop
 
                 var client = new LanClient(settings);
                 client.Log += message => Log?.Invoke(message);
+                client.FileReceived += path => FileReceived?.Invoke(path);
                 client.StatusChanged += status =>
                 {
                     Log?.Invoke("Mother PC link " + status.ToLowerInvariant() + ".");
